@@ -53,8 +53,8 @@ class ExerciseService : LifecycleService() {
     private var isStarted = false
     private val localBinder = LocalBinder()
 
-    // Set when a warm-up is requested. Health Services reports PREPARING some time later, and
-    // onDestroy() must not miss a warm-up that is still on its way.
+    // Set when a warm-up is requested and cleared when the exercise is started or ended. Health
+    // Services reports PREPARING some time later, so onDestroy() checks this as well.
     @Volatile
     private var warmUpRequested = false
 
@@ -92,8 +92,8 @@ class ExerciseService : LifecycleService() {
         // Start ourself so that the exercise keeps running after our clients unbind.
         startService(Intent(this, this::class.java))
         postOngoingActivityNotification()
-        warmUpRequested = false
         exerciseClientManager.startExercise()
+        warmUpRequested = false
     }
 
     /**
@@ -115,6 +115,7 @@ class ExerciseService : LifecycleService() {
      */
     suspend fun endExercise() {
         exerciseClientManager.endExercise()
+        warmUpRequested = false
         removeOngoingActivityNotification()
     }
 
@@ -196,7 +197,8 @@ class ExerciseService : LifecycleService() {
         // before stopping ourself, because we are also destroyed when our last client unbinds
         // while we are not started.
         val state = exerciseServiceMonitor.exerciseServiceState.value.exerciseState
-        if (state == ExerciseState.PREPARING || (state == null && warmUpRequested)) {
+        val warmUpPending = warmUpRequested && (state == null || state.isEnded)
+        if (state == ExerciseState.PREPARING || warmUpPending) {
             Log.d(TAG, "Cancelling exercise warm-up")
             // Ignore async result
             exerciseClientManager.exerciseClient.endExerciseAsync()
