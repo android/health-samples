@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.WhileSubscribed
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 @HiltViewModel
 class PreparingViewModel
@@ -38,10 +37,8 @@ class PreparingViewModel
 constructor(
     private val healthServicesRepository: HealthServicesRepository
 ) : ViewModel() {
-    init {
-        viewModelScope.launch {
-            healthServicesRepository.prepareExercise()
-        }
+    fun prepareExercise() {
+        healthServicesRepository.prepareExercise()
     }
 
     fun startExercise() {
