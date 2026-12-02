@@ -58,9 +58,6 @@ class ExerciseService : LifecycleService() {
     @Volatile
     private var warmUpRequested = false
 
-    private val serviceRunningInForeground: Boolean
-        get() = this.foregroundServiceType != 0
-
     private suspend fun isExerciseInProgress() =
         exerciseClientManager.exerciseClient.isExerciseInProgress()
 
@@ -214,36 +211,34 @@ class ExerciseService : LifecycleService() {
     }
 
     fun removeOngoingActivityNotification() {
-        if (serviceRunningInForeground) {
-            Log.d(TAG, "Removing ongoing activity notification")
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        }
+        // Not guarded by foregroundServiceType: before API 34 it keeps its value after
+        // stopForeground(), and stopForeground() is safe to call when not in the foreground.
+        Log.d(TAG, "Removing ongoing activity notification")
+        stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
     private fun postOngoingActivityNotification() {
-        if (!serviceRunningInForeground) {
-            Log.d(TAG, "Posting ongoing activity notification")
+        Log.d(TAG, "Posting ongoing activity notification")
 
-            exerciseNotificationManager.createNotificationChannel()
-            val serviceState = exerciseServiceMonitor.exerciseServiceState.value
-            ServiceCompat.startForeground(
-                this,
-                ExerciseNotificationManager.NOTIFICATION_ID,
-                exerciseNotificationManager.buildNotification(
-                    serviceState.activeDurationCheckpoint?.activeDuration
-                        ?: Duration.ZERO
-                ),
-                // Starting with Wear 5 (API 34), startForeground should be called with
-                // foregroundServiceTypes
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
-                    if
-                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-                    } else {
-                        0
-                    }
-            )
-        }
+        exerciseNotificationManager.createNotificationChannel()
+        val serviceState = exerciseServiceMonitor.exerciseServiceState.value
+        ServiceCompat.startForeground(
+            this,
+            ExerciseNotificationManager.NOTIFICATION_ID,
+            exerciseNotificationManager.buildNotification(
+                serviceState.activeDurationCheckpoint?.activeDuration
+                    ?: Duration.ZERO
+            ),
+            // Starting with Wear 5 (API 34), startForeground should be called with
+            // foregroundServiceTypes
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
+                if
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+                } else {
+                    0
+                }
+        )
     }
 
     /** Local clients will use this to access the service. */
