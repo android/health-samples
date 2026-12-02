@@ -15,8 +15,6 @@
  */
 package com.example.exercisesamplecompose.presentation.preparing
 
-import android.content.ContentValues.TAG
-import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -80,13 +78,12 @@ fun PreparingExerciseRoute(
     val viewModel = hiltViewModel<PreparingViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    /** Request permissions prior to launching exercise.**/
+    // Request permissions, then warm up the sensors. Health Services rejects the warm-up if the
+    // permissions it needs were denied.
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        if (result.all { it.value }) {
-            Log.d(TAG, "All required permissions granted")
-        }
+    ) {
+        viewModel.prepareExercise()
     }
 
     SideEffect {
