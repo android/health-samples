@@ -91,8 +91,15 @@ class ExerciseService : LifecycleService() {
     suspend fun startExercise() {
         // Start ourself so that the exercise keeps running after our clients unbind.
         startService(Intent(this, this::class.java))
-        postOngoingActivityNotification()
-        exerciseClientManager.startExercise()
+        try {
+            postOngoingActivityNotification()
+            exerciseClientManager.startExercise()
+        } catch (e: Exception) {
+            // The exercise did not start, so don't stay started or in the foreground.
+            removeOngoingActivityNotification()
+            stopSelf()
+            throw e
+        }
         warmUpRequested = false
     }
 
