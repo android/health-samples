@@ -15,7 +15,6 @@
  */
 package com.example.exercisesamplecompose.service
 
-import android.content.ContentValues.TAG
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Binder
@@ -54,25 +53,47 @@ class ExerciseService : LifecycleService() {
     private var isStarted = false
     private val localBinder = LocalBinder()
 
+    // Set when a warm-up is requested and cleared when the exercise is started or ended. Health
+    // Services reports PREPARING some time later, so onDestroy() checks this as well.
+    @Volatile
+    private var warmUpRequested = false
+
     private val serviceRunningInForeground: Boolean
         get() = this.foregroundServiceType != 0
 
     private suspend fun isExerciseInProgress() =
         exerciseClientManager.exerciseClient.isExerciseInProgress()
 
+    override fun onCreate() {
+        super.onCreate()
+        // Collect exercise state for as long as the service is bound or started.
+        lifecycleScope.launch(Dispatchers.Default) {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                exerciseServiceMonitor.monitor()
+            }
+        }
+    }
+
     /**
      * Prepare exercise in this service's coroutine context.
      */
     suspend fun prepareExercise() {
+        warmUpRequested = true
         exerciseClientManager.prepareExercise()
     }
 
     /**
      * Start exercise in this service's coroutine context.
+     *
+     * @throws IllegalStateException if the system does not allow the service to start, for
+     * example while the app is in the background.
      */
     suspend fun startExercise() {
+        // Start ourself so that the exercise keeps running after our clients unbind.
+        startService(Intent(this, this::class.java))
         postOngoingActivityNotification()
         exerciseClientManager.startExercise()
+        warmUpRequested = false
     }
 
     /**
@@ -94,6 +115,7 @@ class ExerciseService : LifecycleService() {
      */
     suspend fun endExercise() {
         exerciseClientManager.endExercise()
+        warmUpRequested = false
         removeOngoingActivityNotification()
     }
 
@@ -121,13 +143,6 @@ class ExerciseService : LifecycleService() {
                 // We may have been restarted by the system. Manage our lifetime accordingly.
                 stopSelfIfNotRunning()
             }
-            // Start collecting exercise information. We might stop shortly (see above), in which
-            // case launchWhenStarted takes care of canceling this coroutine.
-            lifecycleScope.launch(Dispatchers.Default) {
-                repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    exerciseServiceMonitor.monitor()
-                }
-            }
         }
         // If our process is stopped, we might have an active exercise. We want the system to
         // recreate our service so that we can present the ongoing notification in that case.
@@ -138,14 +153,6 @@ class ExerciseService : LifecycleService() {
         lifecycleScope.launch {
             // We may have been restarted by the system. Check for an ongoing exercise.
             if (!isExerciseInProgress()) {
-                // Need to cancel [prepareExercise()] to prevent battery drain.
-                if (exerciseServiceMonitor.exerciseServiceState.value.exerciseState ==
-                    ExerciseState.PREPARING
-                ) {
-                    lifecycleScope.launch {
-                        endExercise()
-                    }
-                }
                 // We have nothing to do, so we can stop.
                 stopSelf()
             }
@@ -167,11 +174,7 @@ class ExerciseService : LifecycleService() {
     }
 
     private fun handleBind() {
-        if (!isBound) {
-            isBound = true
-            // Start ourself. This will begin collecting exercise state if we aren't already.
-            startService(Intent(this, this::class.java))
-        }
+        isBound = true
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -187,6 +190,20 @@ class ExerciseService : LifecycleService() {
         }
         // Allow clients to re-bind. We will be informed of this in onRebind().
         return true
+    }
+
+    override fun onDestroy() {
+        // Need to cancel [prepareExercise()] to prevent battery drain. Do it here, rather than
+        // before stopping ourself, because we are also destroyed when our last client unbinds
+        // while we are not started.
+        val state = exerciseServiceMonitor.exerciseServiceState.value.exerciseState
+        val warmUpPending = warmUpRequested && (state == null || state.isEnded)
+        if (state == ExerciseState.PREPARING || warmUpPending) {
+            Log.d(TAG, "Cancelling exercise warm-up")
+            // Ignore async result
+            exerciseClientManager.exerciseClient.endExerciseAsync()
+        }
+        super.onDestroy()
     }
 
     fun removeOngoingActivityNotification() {
@@ -231,6 +248,7 @@ class ExerciseService : LifecycleService() {
     }
 
     companion object {
+        private const val TAG = "ExerciseService"
         private val UNBIND_DELAY = 3.seconds
     }
 }
