@@ -61,6 +61,7 @@ test-espresso-core = "androidx.test.espresso:espresso-core:3.6.1"
 test-ext-junit = "androidx.test.ext:junit:1.2.1"
 wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "androidx-wear-compose" }
 wear-compose-material = { module = "androidx.wear.compose:compose-material3", version.ref = "androidx-wear-compose" }
+wear-core = "androidx.wear:wear-core:1.1.0"
 wear-ongoing-activity = "androidx.wear:wear-ongoing:1.1.0"
 
 [plugins]

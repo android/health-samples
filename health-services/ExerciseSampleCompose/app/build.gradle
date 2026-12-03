@@ -86,6 +86,7 @@ dependencies {
   implementation libs.wear.compose.material
   implementation libs.androidx.material.icons.extended
   implementation libs.androidx.wear
+  implementation libs.wear.core
   implementation libs.androidx.compose.runtime
   implementation libs.androidx.compose.ui.tooling
 
