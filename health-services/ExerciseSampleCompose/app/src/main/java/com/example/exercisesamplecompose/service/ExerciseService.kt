@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.exercisesamplecompose.data.ExerciseClientManager
+import com.example.exercisesamplecompose.data.hasLocationPermission
 import com.example.exercisesamplecompose.data.isExerciseInProgress
 import dagger.hilt.android.AndroidEntryPoint
 import java.time.Duration
@@ -231,14 +232,20 @@ class ExerciseService : LifecycleService() {
             ),
             // Starting with Wear 5 (API 34), startForeground should be called with
             // foregroundServiceTypes
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or
-                if
-                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-                } else {
-                    0
-                }
+            foregroundServiceTypes()
         )
+    }
+
+    private fun foregroundServiceTypes(): Int {
+        val location =
+            if (hasLocationPermission()) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+        val health =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
+            } else {
+                0
+            }
+        return location or health
     }
 
     /** Local clients will use this to access the service. */
