@@ -117,13 +117,8 @@ fun ErrorStartingExerciseScreen(
     AlertDialog(
         title = { Text(stringResource(id = R.string.error_starting_exercise)) },
         text = {
-            "${uiState.error ?: Text(stringResource(id = R.string.unknown_error))}. ${
-                Text(
-                    stringResource(
-                        id = R.string.try_again
-                    )
-                )
-            }"
+            val error = uiState.error ?: stringResource(id = R.string.unknown_error)
+            Text("$error\n${stringResource(id = R.string.try_again)}")
         },
         onDismissRequest = onFinishActivity,
         visible = true,

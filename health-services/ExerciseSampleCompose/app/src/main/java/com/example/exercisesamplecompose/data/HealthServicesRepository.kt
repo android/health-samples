@@ -93,8 +93,9 @@ constructor(
                 errorState.value = null
                 startExercise()
             } catch (e: Exception) {
-                errorState.value = e.message
-                logger.error("Error starting exercise", e.fillInStackTrace())
+                // A null error means "no error", so always report something.
+                errorState.value = e.message ?: e.javaClass.simpleName
+                logger.error("Error starting exercise", e)
             }
         }
 
