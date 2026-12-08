@@ -26,6 +26,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation.NavHostController
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import androidx.wear.utils.WearApiVersionHelper
+import androidx.wear.utils.WearApiVersionHelper.WEAR_TIRAMISU_3
 import com.example.exercisesamplecompose.presentation.ExerciseSampleApp
 import com.example.exercisesamplecompose.presentation.exercise.ExerciseViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -44,7 +46,15 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            val ambientModeManager = rememberAmbientModeManager()
+            // rememberAmbientModeManager() needs Wear SDK 33.3, which older watches, including
+            // all Wear OS 3 devices, don't have. Without it the app still runs, but isn't shown
+            // in ambient mode.
+            val ambientModeManager =
+                if (WearApiVersionHelper.isApiVersionAtLeast(WEAR_TIRAMISU_3)) {
+                    rememberAmbientModeManager()
+                } else {
+                    null
+                }
 
             CompositionLocalProvider(LocalAmbientModeManager provides ambientModeManager) {
                 navController = rememberSwipeDismissableNavController()
