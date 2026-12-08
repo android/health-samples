@@ -15,7 +15,10 @@
  */
 package com.example.exercisesamplecompose.data
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
 import androidx.health.services.client.ExerciseClient
 import androidx.health.services.client.ExerciseUpdateCallback
 import androidx.health.services.client.HealthServicesClient
@@ -39,6 +42,7 @@ import androidx.health.services.client.prepareExercise
 import androidx.health.services.client.resumeExercise
 import androidx.health.services.client.startExercise
 import com.example.exercisesamplecompose.service.ExerciseLogger
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
@@ -54,6 +58,7 @@ import kotlinx.coroutines.flow.callbackFlow
 class ExerciseClientManager
 @Inject
 constructor(
+    @ApplicationContext private val context: Context,
     healthServicesClient: HealthServicesClient,
     private val logger: ExerciseLogger
 ) {
@@ -140,7 +145,7 @@ constructor(
                 exerciseType = ExerciseType.RUNNING,
                 dataTypes = dataTypes,
                 isAutoPauseAndResumeEnabled = supportsAutoPauseAndResume,
-                isGpsEnabled = true,
+                isGpsEnabled = context.hasLocationPermission(),
                 exerciseGoals = exerciseGoals
             )
 
@@ -154,10 +159,16 @@ constructor(
      */
     suspend fun prepareExercise() {
         logger.log("Preparing an exercise")
+        val dataTypes =
+            if (context.hasLocationPermission()) {
+                setOf(DataType.HEART_RATE_BPM, DataType.LOCATION)
+            } else {
+                setOf(DataType.HEART_RATE_BPM)
+            }
         val warmUpConfig =
             WarmUpConfig(
                 exerciseType = ExerciseType.RUNNING,
-                dataTypes = setOf(DataType.HEART_RATE_BPM, DataType.LOCATION)
+                dataTypes = dataTypes
             )
         try {
             exerciseClient.prepareExercise(warmUpConfig)
@@ -237,6 +248,14 @@ constructor(
         const val CALORIES_THRESHOLD = 250.0
     }
 }
+
+/**
+ * Health Services needs precise location for GPS. Without it, exercises run without GPS and
+ * without the location foreground service type.
+ */
+fun Context.hasLocationPermission() =
+    checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
 
 data class Thresholds(
     var distance: Double,
