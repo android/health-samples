@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +60,7 @@ import androidx.wear.compose.material3.timeTextCurvedText
 import androidx.wear.compose.ui.tooling.preview.WearPreviewDevices
 import com.example.exercisesamplecompose.R
 import com.example.exercisesamplecompose.data.ServiceState
+import com.example.exercisesamplecompose.data.hasLocationPermission
 import com.example.exercisesamplecompose.presentation.ambient.ambientGray
 import com.example.exercisesamplecompose.presentation.dialogs.ExerciseInProgressAlert
 import com.example.exercisesamplecompose.presentation.theme.ThemePreview
@@ -77,12 +79,15 @@ fun PreparingExerciseRoute(
 ) {
     val viewModel = hiltViewModel<PreparingViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var hasLocationPermission by remember { mutableStateOf(context.hasLocationPermission()) }
 
     // Request permissions, then warm up the sensors. Health Services rejects the warm-up if the
     // permissions it needs were denied.
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
+        hasLocationPermission = context.hasLocationPermission()
         viewModel.prepareExercise()
     }
 
@@ -111,7 +116,8 @@ fun PreparingExerciseRoute(
         },
         uiState = uiState,
         onGoals = { onGoals() },
-        isAmbient = isAmbient
+        isAmbient = isAmbient,
+        hasLocationPermission = hasLocationPermission
     )
 
     if (uiState.isTrackingInAnotherApp) {
@@ -132,9 +138,14 @@ fun PreparingExerciseScreen(
     uiState: PreparingScreenState,
     isAmbient: Boolean,
     onStart: () -> Unit = {},
-    onGoals: () -> Unit = {}
+    onGoals: () -> Unit = {},
+    hasLocationPermission: Boolean = true
 ) {
-    val location = (uiState as? PreparingScreenState.Preparing)?.locationAvailability
+    // Without the location permission no location status arrives, so show GPS as unavailable.
+    val location =
+        (uiState as? PreparingScreenState.Preparing)
+            ?.locationAvailability
+            ?.takeIf { hasLocationPermission }
 
     val columnState = rememberTransformingLazyColumnState()
     val contentPadding = rememberResponsiveColumnPadding(
