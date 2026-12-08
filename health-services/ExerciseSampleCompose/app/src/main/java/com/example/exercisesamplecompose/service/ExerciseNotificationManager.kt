@@ -47,7 +47,7 @@ constructor(
         manager.createNotificationChannel(notificationChannel)
     }
 
-    fun buildNotification(duration: Duration): Notification {
+    fun buildNotification(): Notification {
         // Make an intent that will take the user straight to the exercise UI.
         val notificationIntent = Intent(applicationContext, MainActivity::class.java)
         val pendingIntent =
@@ -66,28 +66,51 @@ constructor(
                 .setSmallIcon(R.drawable.ic_baseline_directions_run_24)
                 .setContentIntent(pendingIntent)
                 .setOngoing(true)
+                // Don't alert again each time the stopwatch is updated.
+                .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_WORKOUT)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                // Show it straight away: the system may otherwise hold it back for 10 seconds.
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
 
-        val startMillis = SystemClock.elapsedRealtime() - duration.toMillis()
-        val ongoingActivityStatus =
-            Status
-                .Builder()
-                .addTemplate(ONGOING_STATUS_TEMPLATE)
-                .addPart("duration", Status.StopwatchPart(startMillis))
-                .build()
         val ongoingActivity =
             OngoingActivity
                 .Builder(applicationContext, NOTIFICATION_ID, notificationBuilder)
                 .setAnimatedIcon(R.drawable.ic_baseline_directions_run_24)
                 .setStaticIcon(R.drawable.ic_baseline_directions_run_24)
                 .setTouchIntent(pendingIntent)
-                .setStatus(ongoingActivityStatus)
+                .setStatus(stopwatchStatus(Duration.ZERO, isPaused = false))
                 .build()
 
         ongoingActivity.apply(applicationContext)
 
         return notificationBuilder.build()
+    }
+
+    /**
+     * Sets the stopwatch of the posted notification to [activeDuration], stopped if [isPaused].
+     * Does nothing if the notification is not posted.
+     */
+    fun updateStopwatch(activeDuration: Duration, isPaused: Boolean) {
+        OngoingActivity
+            .recoverOngoingActivity(applicationContext)
+            ?.update(applicationContext, stopwatchStatus(activeDuration, isPaused))
+    }
+
+    private fun stopwatchStatus(activeDuration: Duration, isPaused: Boolean): Status {
+        val now = SystemClock.elapsedRealtime()
+        val startMillis = now - activeDuration.toMillis()
+        val stopwatch =
+            if (isPaused) {
+                Status.StopwatchPart(startMillis, now)
+            } else {
+                Status.StopwatchPart(startMillis)
+            }
+        return Status
+            .Builder()
+            .addTemplate(ONGOING_STATUS_TEMPLATE)
+            .addPart("duration", stopwatch)
+            .build()
     }
 
     companion object {
