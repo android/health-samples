@@ -28,10 +28,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.Text
-import com.google.android.horologist.compose.ambient.LocalAmbientState
 
 @Composable
-fun HRText(hr: Double?) {
+fun HRText(
+    hr: Double?,
+    isAmbient: Boolean = false
+) {
     Column {
         Row(
             horizontalArrangement = Arrangement.Center,
@@ -39,7 +41,7 @@ fun HRText(hr: Double?) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = if (LocalAmbientState.current.isInteractive && hr != null) "$hr" else "--",
+                text = if (!isAmbient && hr != null) "$hr" else "--",
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 20.sp,

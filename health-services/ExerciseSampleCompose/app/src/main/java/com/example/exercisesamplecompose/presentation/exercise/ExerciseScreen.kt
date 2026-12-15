@@ -180,7 +180,7 @@ fun ExerciseScreen(
                                 }
                             )
                         } else {
-                            ExerciseMetrics(uiState = uiState)
+                            ExerciseMetrics(uiState = uiState, isAmbient = isAmbient)
                         }
                     }
                 }
@@ -199,6 +199,7 @@ fun ExerciseScreen(
 @Composable
 private fun ExerciseMetrics(
     uiState: ExerciseScreenState,
+    isAmbient: Boolean,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -207,13 +208,13 @@ private fun ExerciseMetrics(
             .padding(vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        HeartRateRow(uiState)
+        HeartRateRow(uiState, isAmbient)
 
         CaloriesRow(uiState)
 
         DistanceAndLapsRow(uiState)
 
-        DurationRow(uiState)
+        DurationRow(uiState, isAmbient)
     }
 }
 
@@ -260,14 +261,18 @@ private fun DistanceAndLapsRow(uiState: ExerciseScreenState) {
 }
 
 @Composable
-private fun HeartRateRow(uiState: ExerciseScreenState) {
+private fun HeartRateRow(
+    uiState: ExerciseScreenState,
+    isAmbient: Boolean
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceAround
     ) {
         Row {
             HRText(
-                hr = uiState.exerciseState?.exerciseMetrics?.heartRate
+                hr = uiState.exerciseState?.exerciseMetrics?.heartRate,
+                isAmbient = isAmbient
             )
         }
     }
@@ -283,7 +288,10 @@ private fun CaloriesRow(uiState: ExerciseScreenState) {
 }
 
 @Composable
-private fun DurationRow(uiState: ExerciseScreenState) {
+private fun DurationRow(
+    uiState: ExerciseScreenState,
+    isAmbient: Boolean
+) {
     val lastActiveDurationCheckpoint = uiState.exerciseState?.activeDurationCheckpoint
     val exerciseState = uiState.exerciseState?.exerciseState
     Row(
@@ -297,7 +305,7 @@ private fun DurationRow(uiState: ExerciseScreenState) {
                     state = uiState.exerciseState.exerciseState
                 ) {
                     Text(
-                        text = formatElapsedTime(it, includeSeconds = true),
+                        text = formatElapsedTime(it, includeSeconds = true, isAmbient = isAmbient),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary,
                         fontSize = 25.sp
