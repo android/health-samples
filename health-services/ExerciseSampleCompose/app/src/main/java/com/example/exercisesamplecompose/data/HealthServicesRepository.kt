@@ -29,6 +29,7 @@ import dagger.hilt.android.scopes.ActivityRetainedScoped
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -78,7 +79,10 @@ constructor(
     suspend fun isTrackingExerciseInAnotherApp(): Boolean =
         exerciseClientManager.exerciseClient.isTrackingExerciseInAnotherApp()
 
-    fun prepareExercise() = serviceCall { prepareExercise() }
+    fun prepareExercise(): Job {
+        errorState.value = null
+        return serviceCall { prepareExercise() }
+    }
 
     private fun serviceCall(function: suspend ExerciseService.() -> Unit) =
         coroutineScope.launch {
@@ -87,10 +91,10 @@ constructor(
             }
         }
 
-    fun startExercise() =
-        serviceCall {
+    fun startExercise(): Job {
+        errorState.value = null
+        return serviceCall {
             try {
-                errorState.value = null
                 startExercise()
             } catch (e: Exception) {
                 // A null error means "no error", so always report something.
@@ -98,6 +102,7 @@ constructor(
                 logger.error("Error starting exercise", e)
             }
         }
+    }
 
     fun pauseExercise() = serviceCall { pauseExercise() }
 
