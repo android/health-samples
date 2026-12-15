@@ -47,7 +47,7 @@ constructor(
         manager.createNotificationChannel(notificationChannel)
     }
 
-    fun buildNotification(): Notification {
+    fun buildNotification(activeDuration: Duration, isPaused: Boolean): Notification {
         // Make an intent that will take the user straight to the exercise UI.
         val notificationIntent = Intent(applicationContext, MainActivity::class.java)
         val pendingIntent =
@@ -79,7 +79,7 @@ constructor(
                 .setAnimatedIcon(R.drawable.ic_baseline_directions_run_24)
                 .setStaticIcon(R.drawable.ic_baseline_directions_run_24)
                 .setTouchIntent(pendingIntent)
-                .setStatus(stopwatchStatus(Duration.ZERO, isPaused = false))
+                .setStatus(stopwatchStatus(activeDuration, isPaused))
                 .build()
 
         ongoingActivity.apply(applicationContext)
