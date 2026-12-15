@@ -31,12 +31,12 @@ import com.example.exercisesamplecompose.data.ExerciseClientManager
 import com.example.exercisesamplecompose.data.hasLocationPermission
 import com.example.exercisesamplecompose.data.isExerciseInProgress
 import dagger.hilt.android.AndroidEntryPoint
-import java.time.Duration
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -69,6 +69,21 @@ class ExerciseService : LifecycleService() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 exerciseServiceMonitor.monitor()
             }
+        }
+        // Keep the notification's stopwatch in step with the exercise as it starts, pauses and
+        // resumes.
+        lifecycleScope.launch {
+            exerciseServiceMonitor.exerciseServiceState
+                .distinctUntilChangedBy { it.exerciseState }
+                .collect { serviceState ->
+                    val state = serviceState.exerciseState
+                    val activeDuration = serviceState.activeDurationCheckpoint?.activeDuration
+                    if (activeDuration != null &&
+                        state != null && (state == ExerciseState.ACTIVE || state.isPaused)
+                    ) {
+                        exerciseNotificationManager.updateStopwatch(activeDuration, state.isPaused)
+                    }
+                }
         }
     }
 
@@ -222,14 +237,10 @@ class ExerciseService : LifecycleService() {
         Log.d(TAG, "Posting ongoing activity notification")
 
         exerciseNotificationManager.createNotificationChannel()
-        val serviceState = exerciseServiceMonitor.exerciseServiceState.value
         ServiceCompat.startForeground(
             this,
             ExerciseNotificationManager.NOTIFICATION_ID,
-            exerciseNotificationManager.buildNotification(
-                serviceState.activeDurationCheckpoint?.activeDuration
-                    ?: Duration.ZERO
-            ),
+            exerciseNotificationManager.buildNotification(),
             // Starting with Wear 5 (API 34), startForeground should be called with
             // foregroundServiceTypes
             foregroundServiceTypes()
