@@ -222,7 +222,7 @@ constructor(
                     }
 
                     override fun onRegistrationFailed(throwable: Throwable) {
-                        TODO("Not yet implemented")
+                        logger.error("Exercise update callback registration failed", throwable)
                     }
 
                     override fun onAvailabilityChanged(
