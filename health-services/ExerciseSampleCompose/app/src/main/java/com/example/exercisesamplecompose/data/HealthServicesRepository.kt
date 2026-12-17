@@ -27,13 +27,16 @@ import dagger.hilt.android.ActivityRetainedLifecycle
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.scopes.ActivityRetainedScoped
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -55,13 +58,16 @@ constructor(
             ExerciseService.LocalBinder::exerciseServiceState
         )
 
-    private var errorState: MutableStateFlow<String?> = MutableStateFlow(null)
+    private val _errorState = MutableStateFlow<String?>(null)
+    val errorState: StateFlow<String?> = _errorState.asStateFlow()
+
+    private val errorLock = Any()
+    private var startAttempt = 0L
 
     val serviceState: StateFlow<ServiceState> =
         exerciseServiceStateUpdates
-            .combine(errorState) { exerciseServiceState, errorString ->
-                ServiceState.Connected(exerciseServiceState.copy(error = errorString))
-            }.stateIn(
+            .map<ExerciseServiceState, ServiceState> { ServiceState.Connected(it) }
+            .stateIn(
                 coroutineScope,
                 started = SharingStarted.Eagerly,
                 initialValue = ServiceState.Disconnected
@@ -78,7 +84,10 @@ constructor(
     suspend fun isTrackingExerciseInAnotherApp(): Boolean =
         exerciseClientManager.exerciseClient.isTrackingExerciseInAnotherApp()
 
-    fun prepareExercise() = serviceCall { prepareExercise() }
+    fun prepareExercise(): Job {
+        clearError()
+        return serviceCall { prepareExercise() }
+    }
 
     private fun serviceCall(function: suspend ExerciseService.() -> Unit) =
         coroutineScope.launch {
@@ -87,16 +96,29 @@ constructor(
             }
         }
 
-    fun startExercise() =
-        serviceCall {
+    fun startExercise(): Job {
+        val attempt = clearError()
+        return serviceCall {
             try {
-                errorState.value = null
                 startExercise()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                // A null error means "no error", so always report something.
-                errorState.value = e.message ?: e.javaClass.simpleName
+                synchronized(errorLock) {
+                    if (startAttempt == attempt) {
+                        // A null error means "no error", so always report something.
+                        _errorState.value = e.message ?: e.javaClass.simpleName
+                    }
+                }
                 logger.error("Error starting exercise", e)
             }
+        }
+    }
+
+    private fun clearError(): Long =
+        synchronized(errorLock) {
+            _errorState.value = null
+            ++startAttempt
         }
 
     fun pauseExercise() = serviceCall { pauseExercise() }
