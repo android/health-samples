@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.wear.compose.material3.MaterialTheme
-import com.google.android.horologist.compose.ambient.LocalAmbientState
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
@@ -30,7 +29,8 @@ private val SECONDS_PER_MINUTE = TimeUnit.MINUTES.toSeconds(1)
 @Composable
 fun formatElapsedTime(
     elapsedDuration: Duration?,
-    includeSeconds: Boolean = false
+    includeSeconds: Boolean = false,
+    isAmbient: Boolean = false
 ) = buildAnnotatedString {
     if (elapsedDuration == null) {
         append("--")
@@ -49,7 +49,7 @@ fun formatElapsedTime(
         }
         if (includeSeconds) {
             val seconds = elapsedDuration.seconds % SECONDS_PER_MINUTE
-            if (LocalAmbientState.current.isInteractive) {
+            if (!isAmbient) {
                 append("%02d".format(seconds))
             } else {
                 append("--")
