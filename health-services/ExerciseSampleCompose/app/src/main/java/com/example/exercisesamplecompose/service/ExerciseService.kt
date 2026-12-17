@@ -23,6 +23,7 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.health.services.client.data.ExerciseState
+import androidx.health.services.client.data.ExerciseUpdate.ActiveDurationCheckpoint
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
@@ -31,6 +32,8 @@ import com.example.exercisesamplecompose.data.ExerciseClientManager
 import com.example.exercisesamplecompose.data.hasLocationPermission
 import com.example.exercisesamplecompose.data.isExerciseInProgress
 import dagger.hilt.android.AndroidEntryPoint
+import java.time.Duration
+import java.time.Instant
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +54,9 @@ class ExerciseService : LifecycleService() {
     lateinit var exerciseServiceMonitor: ExerciseServiceMonitor
 
     private var isBound = false
+
+    // Set from startExercise() off the main thread and read/updated on the main thread.
+    @Volatile
     private var isStarted = false
     private val localBinder = LocalBinder()
 
@@ -70,17 +76,25 @@ class ExerciseService : LifecycleService() {
                 exerciseServiceMonitor.monitor()
             }
         }
-        // Keep the notification's stopwatch in step with the exercise as it starts, pauses and
-        // resumes.
+        // Keep the ongoing notification and its stopwatch in step with the exercise, including
+        // restoring the foreground service when the app reopens onto an active exercise.
         lifecycleScope.launch {
             exerciseServiceMonitor.exerciseServiceState
-                .distinctUntilChangedBy { it.exerciseState }
+                .distinctUntilChangedBy { it.exerciseState to it.activeDurationCheckpoint }
                 .collect { serviceState ->
-                    val state = serviceState.exerciseState
-                    val activeDuration = serviceState.activeDurationCheckpoint?.activeDuration
-                    if (activeDuration != null &&
-                        state != null && (state == ExerciseState.ACTIVE || state.isPaused)
-                    ) {
+                    val state = serviceState.exerciseState ?: return@collect
+                    if (state.isEnded) {
+                        removeOngoingActivityNotification()
+                        return@collect
+                    }
+                    if (state != ExerciseState.ACTIVE && !state.isPaused) return@collect
+                    val activeDuration =
+                        serviceState.activeDurationCheckpoint?.let {
+                            currentActiveDuration(it, state)
+                        }
+                    if (!isStarted && isBound) {
+                        restoreForeground(activeDuration ?: Duration.ZERO, state.isPaused)
+                    } else if (activeDuration != null) {
                         exerciseNotificationManager.updateStopwatch(activeDuration, state.isPaused)
                     }
                 }
@@ -104,11 +118,13 @@ class ExerciseService : LifecycleService() {
     suspend fun startExercise() {
         // Start ourself so that the exercise keeps running after our clients unbind.
         startService(Intent(this, this::class.java))
+        isStarted = true
         try {
             postOngoingActivityNotification()
             exerciseClientManager.startExercise()
         } catch (e: Exception) {
             // The exercise did not start, so don't stay started or in the foreground.
+            isStarted = false
             removeOngoingActivityNotification()
             stopSelf()
             throw e
@@ -156,11 +172,11 @@ class ExerciseService : LifecycleService() {
 
         Log.d(TAG, "onStartCommand")
 
-        if (!isStarted) {
+        if (intent == null) {
+            // Restarted by the system (START_STICKY): keep the foreground notification it
+            // preserved, and stop if no exercise is running.
             isStarted = true
-
             if (!isBound) {
-                // We may have been restarted by the system. Manage our lifetime accordingly.
                 stopSelfIfNotRunning()
             }
         }
@@ -233,14 +249,42 @@ class ExerciseService : LifecycleService() {
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 
-    private fun postOngoingActivityNotification() {
+    private fun restoreForeground(activeDuration: Duration, isPaused: Boolean) {
+        try {
+            startService(Intent(this, this::class.java))
+            postOngoingActivityNotification(activeDuration, isPaused)
+            isStarted = true
+        } catch (e: Exception) {
+            // The system may disallow starting a foreground service here (for example if the watch
+            // is asleep, the app was backgrounded, or permissions were revoked).
+            Log.w(TAG, "Unable to restore foreground service", e)
+            removeOngoingActivityNotification()
+            stopSelf()
+        }
+    }
+
+    // A checkpoint holds the active duration at the time it was taken, so while the exercise is
+    // active, add the time since then.
+    private fun currentActiveDuration(
+        checkpoint: ActiveDurationCheckpoint,
+        state: ExerciseState
+    ): Duration {
+        if (state != ExerciseState.ACTIVE) return checkpoint.activeDuration
+        val sinceCheckpoint = Duration.between(checkpoint.time, Instant.now())
+        return checkpoint.activeDuration.plus(sinceCheckpoint.coerceAtLeast(Duration.ZERO))
+    }
+
+    private fun postOngoingActivityNotification(
+        activeDuration: Duration = Duration.ZERO,
+        isPaused: Boolean = false
+    ) {
         Log.d(TAG, "Posting ongoing activity notification")
 
         exerciseNotificationManager.createNotificationChannel()
         ServiceCompat.startForeground(
             this,
             ExerciseNotificationManager.NOTIFICATION_ID,
-            exerciseNotificationManager.buildNotification(),
+            exerciseNotificationManager.buildNotification(activeDuration, isPaused),
             // Starting with Wear 5 (API 34), startForeground should be called with
             // foregroundServiceTypes
             foregroundServiceTypes()
