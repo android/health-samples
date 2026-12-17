@@ -78,7 +78,7 @@ class MainActivity : FragmentActivity() {
         val isRegularLaunch =
             navController.currentDestination?.route == Screen.Exercise.route
         if (isRegularLaunch && !exerciseViewModel.isExerciseInProgress()) {
-            navController.navigate(Screen.PreparingExercise.route)
+            navController.navigateToTopLevel(Screen.PreparingExercise)
         }
     }
 }
