@@ -24,7 +24,8 @@ data class ExerciseScreenState(
     val hasExerciseCapabilities: Boolean,
     val isTrackingAnotherExercise: Boolean,
     val serviceState: ServiceState,
-    val exerciseState: ExerciseServiceState?
+    val exerciseState: ExerciseServiceState?,
+    val error: String? = null
 ) {
     fun toSummary(): SummaryScreenState {
         val exerciseMetrics = exerciseState?.exerciseMetrics
@@ -43,11 +44,4 @@ data class ExerciseScreenState(
 
     val isPaused: Boolean
         get() = exerciseState?.exerciseState?.isPaused == true
-
-    val error: String?
-        get() =
-            when (serviceState) {
-                is ServiceState.Connected -> serviceState.exerciseServiceState.error
-                else -> null
-            }
 }

@@ -23,7 +23,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
@@ -33,28 +33,32 @@ constructor(
     private val healthServicesRepository: HealthServicesRepository
 ) : ViewModel() {
     val uiState: StateFlow<ExerciseScreenState> =
-        healthServicesRepository.serviceState
-            .map {
-                ExerciseScreenState(
-                    hasExerciseCapabilities = healthServicesRepository.hasExerciseCapability(),
-                    isTrackingAnotherExercise =
-                    healthServicesRepository
-                        .isTrackingExerciseInAnotherApp(),
-                    serviceState = it,
-                    exerciseState = (it as? ServiceState.Connected)?.exerciseServiceState
-                )
-            }.stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(3_000),
-                healthServicesRepository.serviceState.value.let {
-                    ExerciseScreenState(
-                        true,
-                        false,
-                        it,
-                        (it as? ServiceState.Connected)?.exerciseServiceState
-                    )
-                }
+        combine(
+            healthServicesRepository.serviceState,
+            healthServicesRepository.errorState
+        ) { serviceState, error ->
+            ExerciseScreenState(
+                hasExerciseCapabilities = healthServicesRepository.hasExerciseCapability(),
+                isTrackingAnotherExercise =
+                healthServicesRepository
+                    .isTrackingExerciseInAnotherApp(),
+                serviceState = serviceState,
+                exerciseState = (serviceState as? ServiceState.Connected)?.exerciseServiceState,
+                error = error
             )
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(3_000),
+            healthServicesRepository.serviceState.value.let {
+                ExerciseScreenState(
+                    hasExerciseCapabilities = true,
+                    isTrackingAnotherExercise = false,
+                    serviceState = it,
+                    exerciseState = (it as? ServiceState.Connected)?.exerciseServiceState,
+                    error = healthServicesRepository.errorState.value
+                )
+            }
+        )
 
     suspend fun isExerciseInProgress(): Boolean =
         healthServicesRepository.isExerciseInProgress()
