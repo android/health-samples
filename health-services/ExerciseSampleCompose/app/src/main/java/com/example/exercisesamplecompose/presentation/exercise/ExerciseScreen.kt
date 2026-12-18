@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.health.services.client.data.ExerciseState
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.AmbientMode
@@ -202,11 +203,12 @@ private fun ExerciseMetrics(
     isAmbient: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val pausedLabel = pausedLabelRes(uiState.exerciseState?.exerciseState)
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(if (pausedLabel != null) 6.dp else 10.dp)
     ) {
         HeartRateRow(uiState, isAmbient)
 
@@ -214,7 +216,7 @@ private fun ExerciseMetrics(
 
         DistanceAndLapsRow(uiState)
 
-        DurationRow(uiState, isAmbient)
+        DurationRow(uiState, isAmbient, pausedLabel)
     }
 }
 
@@ -290,32 +292,45 @@ private fun CaloriesRow(uiState: ExerciseScreenState) {
 @Composable
 private fun DurationRow(
     uiState: ExerciseScreenState,
-    isAmbient: Boolean
+    isAmbient: Boolean,
+    pausedLabel: Int? = null
 ) {
     val lastActiveDurationCheckpoint = uiState.exerciseState?.activeDurationCheckpoint
     val exerciseState = uiState.exerciseState?.exerciseState
-    Row(
-        horizontalArrangement = Arrangement.SpaceAround,
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row {
-            if (exerciseState != null && lastActiveDurationCheckpoint != null) {
-                ActiveDurationText(
-                    checkpoint = lastActiveDurationCheckpoint,
-                    state = uiState.exerciseState.exerciseState
-                ) {
-                    Text(
-                        text = formatElapsedTime(it, includeSeconds = true, isAmbient = isAmbient),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary,
-                        fontSize = 25.sp
-                    )
-                }
-            } else {
-                Text(text = "--")
+        if (exerciseState != null && lastActiveDurationCheckpoint != null) {
+            ActiveDurationText(
+                checkpoint = lastActiveDurationCheckpoint,
+                state = exerciseState
+            ) {
+                Text(
+                    text = formatElapsedTime(it, includeSeconds = true, isAmbient = isAmbient),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontSize = 25.sp
+                )
             }
+        } else {
+            Text(text = "--")
+        }
+        if (pausedLabel != null) {
+            Text(
+                text = stringResource(id = pausedLabel),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1
+            )
         }
     }
+}
+
+private fun pausedLabelRes(state: ExerciseState?): Int? = when (state) {
+    ExerciseState.AUTO_PAUSED, ExerciseState.AUTO_PAUSING -> R.string.auto_paused
+    ExerciseState.USER_PAUSED, ExerciseState.USER_PAUSING -> R.string.paused
+    else -> null
 }
 
 @WearPreviewDevices
